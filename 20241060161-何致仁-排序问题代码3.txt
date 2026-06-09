@@ -1,0 +1,208 @@
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+// 全局计数器
+long long comp_count = 0;
+
+// 记录子问题规模的动态数组
+int* sub_sizes = NULL;
+int sub_capacity = 0;
+int sub_count = 0;
+
+// 重置子问题记录
+void reset_subproblems() {
+    sub_count = 0;
+}
+
+// 添加一个子问题规模
+void add_subproblem(int size) {
+    if (sub_count >= sub_capacity) {
+        sub_capacity = sub_capacity == 0 ? 1024 : sub_capacity * 2;
+        sub_sizes = (int*)realloc(sub_sizes, sub_capacity * sizeof(int));
+    }
+    sub_sizes[sub_count++] = size;
+}
+
+// 重置比较计数器
+void reset_comp() {
+    comp_count = 0;
+}
+
+// 生成随机数组
+int* generate_random_array(int n, unsigned int seed) {
+    int* arr = (int*)malloc(n * sizeof(int));
+    srand(seed);
+    for (int i = 0; i < n; i++) {
+        arr[i] = rand() % 10000;
+    }
+    return arr;
+}
+
+// 复制数组
+int* copy_array(int* src, int n) {
+    int* dst = (int*)malloc(n * sizeof(int));
+    memcpy(dst, src, n * sizeof(int));
+    return dst;
+}
+
+// 冒泡排序（仅用于对比，不需要记录子问题）
+void bubble_sort(int* arr, int n) {
+    for (int i = 0; i < n - 1; i++) {
+        for (int j = 0; j < n - i - 1; j++) {
+            comp_count++;
+            if (arr[j] > arr[j + 1]) {
+                int temp = arr[j];
+                arr[j] = arr[j + 1];
+                arr[j + 1] = temp;
+            }
+        }
+    }
+}
+
+// ------------------ 合并排序 ------------------
+void merge(int* arr, int left, int mid, int right) {
+    int n1 = mid - left + 1;
+    int n2 = right - mid;
+    int* L = (int*)malloc(n1 * sizeof(int));
+    int* R = (int*)malloc(n2 * sizeof(int));
+    for (int i = 0; i < n1; i++) L[i] = arr[left + i];
+    for (int j = 0; j < n2; j++) R[j] = arr[mid + 1 + j];
+    int i = 0, j = 0, k = left;
+    while (i < n1 && j < n2) {
+        comp_count++;
+        if (L[i] <= R[j]) {
+            arr[k++] = L[i++];
+        } else {
+            arr[k++] = R[j++];
+        }
+    }
+    while (i < n1) arr[k++] = L[i++];
+    while (j < n2) arr[k++] = R[j++];
+    free(L);
+    free(R);
+}
+
+void merge_sort_rec(int* arr, int left, int right) {
+    // 记录当前子问题规模
+    int size = right - left + 1;
+    add_subproblem(size);
+    if (left < right) {
+        int mid = left + (right - left) / 2;
+        merge_sort_rec(arr, left, mid);
+        merge_sort_rec(arr, mid + 1, right);
+        merge(arr, left, mid, right);
+    }
+}
+
+void merge_sort(int* arr, int n) {
+    reset_subproblems();
+    merge_sort_rec(arr, 0, n - 1);
+}
+
+// ------------------ 快速排序 ------------------
+int partition(int* arr, int low, int high) {
+    int pivot = arr[high];
+    int i = low - 1;
+    for (int j = low; j < high; j++) {
+        comp_count++;
+        if (arr[j] <= pivot) {
+            i++;
+            int temp = arr[i];
+            arr[i] = arr[j];
+            arr[j] = temp;
+        }
+    }
+    int temp = arr[i + 1];
+    arr[i + 1] = arr[high];
+    arr[high] = temp;
+    return i + 1;
+}
+
+void quick_sort_rec(int* arr, int low, int high) {
+    // 记录当前子问题规模
+    int size = high - low + 1;
+    add_subproblem(size);
+    if (low < high) {
+        int pi = partition(arr, low, high);
+        quick_sort_rec(arr, low, pi - 1);
+        quick_sort_rec(arr, pi + 1, high);
+    }
+}
+
+void quick_sort(int* arr, int n) {
+    reset_subproblems();
+    quick_sort_rec(arr, 0, n - 1);
+}
+
+// 输出子问题规模（适合小规模显示全部，大规模显示统计）
+void print_subproblems(int n, const char* algo_name) {
+    if (n <= 1000) {
+        // 小规模：输出所有子问题规模
+        printf("%s 子问题规模列表（共%d个）:\n", algo_name, sub_count);
+        for (int i = 0; i < sub_count; i++) {
+            printf("%d ", sub_sizes[i]);
+            if ((i + 1) % 20 == 0) printf("\n");
+        }
+        printf("\n");
+    } else {
+        // 大规模：输出统计信息
+        int max_size = 0, min_size = n;
+        long long sum = 0;
+        for (int i = 0; i < sub_count; i++) {
+            int s = sub_sizes[i];
+            if (s > max_size) max_size = s;
+            if (s < min_size) min_size = s;
+            sum += s;
+        }
+        double avg = (double)sum / sub_count;
+        printf("%s 子问题统计: 调用次数=%d, 最大规模=%d, 最小规模=%d, 平均规模=%.2f\n",
+               algo_name, sub_count, max_size, min_size, avg);
+    }
+}
+
+// 测试单个算法，返回比较次数
+long long test_sort(void (*sort_func)(int*, int), int* arr, int n, const char* name) {
+    int* copy = copy_array(arr, n);
+    reset_comp();
+    sort_func(copy, n);
+    long long comp = comp_count;
+    printf("%s 比较次数: %lld\n", name, comp);
+    print_subproblems(n, name);
+    free(copy);
+    return comp;
+}
+
+int main() {
+    system("chcp 65001");
+
+    // 测试规模数组
+    int sizes[] = {10, 100, 1000, 2000, 5000, 10000, 50000, 100000};
+    int num_sizes = sizeof(sizes) / sizeof(sizes[0]);
+    unsigned int seed = 2026;   // 固定种子
+
+    // 为了便于复制到表格，可以重定向输出到文件
+    printf("========== 合并排序与快速排序的子问题规模记录 ==========\n\n");
+
+    for (int i = 0; i < num_sizes; i++) {
+        int n = sizes[i];
+        printf("------------------------- 规模 n = %d -------------------------\n", n);
+        int* base_arr = generate_random_array(n, seed);
+
+        // 合并排序
+        printf("【合并排序】\n");
+        test_sort(merge_sort, base_arr, n, "合并排序");
+
+        // 快速排序
+        printf("【快速排序】\n");
+        test_sort(quick_sort, base_arr, n, "快速排序");
+
+        printf("\n");
+        free(base_arr);
+    }
+
+    free(sub_sizes);
+    return 0;
+}

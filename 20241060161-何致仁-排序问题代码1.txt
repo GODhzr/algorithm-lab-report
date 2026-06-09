@@ -1,0 +1,145 @@
+// sort_100_comparison.c
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <windows.h>
+#include <time.h>
+
+// 全局比较计数器
+long long comp_count = 0;
+
+// 重置计数器
+void reset_comp() {
+    comp_count = 0;
+}
+
+// 生成随机数组（动态分配，调用者负责释放）
+int* generate_random_array(int n, unsigned int seed) {
+    int* arr = (int*)malloc(n * sizeof(int));
+    srand(seed);
+    for (int i = 0; i < n; i++) {
+        arr[i] = rand() % 10000;  // 0~9999
+    }
+    return arr;
+}
+
+// 复制数组
+int* copy_array(int* src, int n) {
+    int* dst = (int*)malloc(n * sizeof(int));
+    memcpy(dst, src, n * sizeof(int));
+    return dst;
+}
+
+// 冒泡排序
+void bubble_sort(int* arr, int n) {
+    for (int i = 0; i < n - 1; i++) {
+        for (int j = 0; j < n - i - 1; j++) {
+            comp_count++;   // 比较操作
+            if (arr[j] > arr[j + 1]) {
+                int temp = arr[j];
+                arr[j] = arr[j + 1];
+                arr[j + 1] = temp;
+            }
+        }
+    }
+}
+
+// 合并排序辅助函数
+void merge(int* arr, int left, int mid, int right) {
+    int n1 = mid - left + 1;
+    int n2 = right - mid;
+    int* L = (int*)malloc(n1 * sizeof(int));
+    int* R = (int*)malloc(n2 * sizeof(int));
+    for (int i = 0; i < n1; i++) L[i] = arr[left + i];
+    for (int j = 0; j < n2; j++) R[j] = arr[mid + 1 + j];
+    int i = 0, j = 0, k = left;
+    while (i < n1 && j < n2) {
+        comp_count++;   // 比较操作
+        if (L[i] <= R[j]) {
+            arr[k++] = L[i++];
+        } else {
+            arr[k++] = R[j++];
+        }
+    }
+    while (i < n1) arr[k++] = L[i++];
+    while (j < n2) arr[k++] = R[j++];
+    free(L);
+    free(R);
+}
+
+void merge_sort_rec(int* arr, int left, int right) {
+    if (left < right) {
+        int mid = left + (right - left) / 2;
+        merge_sort_rec(arr, left, mid);
+        merge_sort_rec(arr, mid + 1, right);
+        merge(arr, left, mid, right);
+    }
+}
+
+void merge_sort(int* arr, int n) {
+    merge_sort_rec(arr, 0, n - 1);
+}
+
+// 快速排序辅助函数
+int partition(int* arr, int low, int high) {
+    int pivot = arr[high];
+    int i = low - 1;
+    for (int j = low; j < high; j++) {
+        comp_count++;   // 比较操作
+        if (arr[j] <= pivot) {
+            i++;
+            int temp = arr[i];
+            arr[i] = arr[j];
+            arr[j] = temp;
+        }
+    }
+    int temp = arr[i + 1];
+    arr[i + 1] = arr[high];
+    arr[high] = temp;
+    return i + 1;
+}
+
+void quick_sort_rec(int* arr, int low, int high) {
+    if (low < high) {
+        int pi = partition(arr, low, high);
+        quick_sort_rec(arr, low, pi - 1);
+        quick_sort_rec(arr, pi + 1, high);
+    }
+}
+
+void quick_sort(int* arr, int n) {
+    quick_sort_rec(arr, 0, n - 1);
+}
+
+// 测试单个排序算法（输出比较次数）
+void test_algorithm(const char* name, void (*sort_func)(int*, int), int* arr, int n) {
+    int* copy = copy_array(arr, n);
+    reset_comp();
+    sort_func(copy, n);
+    printf("%-12s 比较次数: %lld\n", name, comp_count);
+    free(copy);
+}
+
+// 主函数：生成两组数据，分别测试三个排序算法
+int main() {
+    system("chcp 65001");
+    const int n = 100;
+    unsigned int seed1 = 12345;   // 第一组随机种子
+    unsigned int seed2 = 67890;   // 第二组随机种子
+
+    printf("========== 第一组随机数据 (seed=%u) ==========\n", seed1);
+    int* data1 = generate_random_array(n, seed1);
+    test_algorithm("冒泡排序", bubble_sort, data1, n);
+    test_algorithm("合并排序", merge_sort, data1, n);
+    test_algorithm("快速排序", quick_sort, data1, n);
+    free(data1);
+
+    printf("\n========== 第二组随机数据 (seed=%u) ==========\n", seed2);
+    int* data2 = generate_random_array(n, seed2);
+    test_algorithm("冒泡排序", bubble_sort, data2, n);
+    test_algorithm("合并排序", merge_sort, data2, n);
+    test_algorithm("快速排序", quick_sort, data2, n);
+    free(data2);
+
+    return 0;
+}

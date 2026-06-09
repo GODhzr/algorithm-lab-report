@@ -1,0 +1,157 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+// 全局比较计数器
+long long comp_count = 0;
+
+// 重置计数器
+void reset_comp() {
+    comp_count = 0;
+}
+
+// 生成随机数组
+int* generate_random_array(int n, unsigned int seed) {
+    int* arr = (int*)malloc(n * sizeof(int));
+    srand(seed);
+    for (int i = 0; i < n; i++) {
+        arr[i] = rand() % 10000;   // 0~9999
+    }
+    return arr;
+}
+
+// 复制数组
+int* copy_array(int* src, int n) {
+    int* dst = (int*)malloc(n * sizeof(int));
+    memcpy(dst, src, n * sizeof(int));
+    return dst;
+}
+
+// 冒泡排序
+void bubble_sort(int* arr, int n) {
+    for (int i = 0; i < n - 1; i++) {
+        for (int j = 0; j < n - i - 1; j++) {
+            comp_count++;
+            if (arr[j] > arr[j + 1]) {
+                int temp = arr[j];
+                arr[j] = arr[j + 1];
+                arr[j + 1] = temp;
+            }
+        }
+    }
+}
+
+// 合并排序辅助函数
+void merge(int* arr, int left, int mid, int right) {
+    int n1 = mid - left + 1;
+    int n2 = right - mid;
+    int* L = (int*)malloc(n1 * sizeof(int));
+    int* R = (int*)malloc(n2 * sizeof(int));
+    for (int i = 0; i < n1; i++) L[i] = arr[left + i];
+    for (int j = 0; j < n2; j++) R[j] = arr[mid + 1 + j];
+    int i = 0, j = 0, k = left;
+    while (i < n1 && j < n2) {
+        comp_count++;
+        if (L[i] <= R[j]) {
+            arr[k++] = L[i++];
+        } else {
+            arr[k++] = R[j++];
+        }
+    }
+    while (i < n1) arr[k++] = L[i++];
+    while (j < n2) arr[k++] = R[j++];
+    free(L);
+    free(R);
+}
+
+void merge_sort_rec(int* arr, int left, int right) {
+    if (left < right) {
+        int mid = left + (right - left) / 2;
+        merge_sort_rec(arr, left, mid);
+        merge_sort_rec(arr, mid + 1, right);
+        merge(arr, left, mid, right);
+    }
+}
+
+void merge_sort(int* arr, int n) {
+    merge_sort_rec(arr, 0, n - 1);
+}
+
+// 快速排序辅助函数
+int partition(int* arr, int low, int high) {
+    int pivot = arr[high];
+    int i = low - 1;
+    for (int j = low; j < high; j++) {
+        comp_count++;
+        if (arr[j] <= pivot) {
+            i++;
+            int temp = arr[i];
+            arr[i] = arr[j];
+            arr[j] = temp;
+        }
+    }
+    int temp = arr[i + 1];
+    arr[i + 1] = arr[high];
+    arr[high] = temp;
+    return i + 1;
+}
+
+void quick_sort_rec(int* arr, int low, int high) {
+    if (low < high) {
+        int pi = partition(arr, low, high);
+        quick_sort_rec(arr, low, pi - 1);
+        quick_sort_rec(arr, pi + 1, high);
+    }
+}
+
+void quick_sort(int* arr, int n) {
+    quick_sort_rec(arr, 0, n - 1);
+}
+
+// 测试单个算法，返回比较次数
+long long test_sort(void (*sort_func)(int*, int), int* arr, int n) {
+    int* copy = copy_array(arr, n);
+    reset_comp();
+    sort_func(copy, n);
+    long long result = comp_count;
+    free(copy);
+    return result;
+}
+
+int main() {
+    // 解决中文乱码（Windows控制台）
+    system("chcp 65001");
+
+    // 测试规模数组（可根据需要调整，注意冒泡排序在 n=100000 时会非常慢）
+    int sizes[] = {10, 100, 1000, 2000, 5000, 10000, 50000, 100000};
+    int num_sizes = sizeof(sizes) / sizeof(sizes[0]);
+    unsigned int seed = 2026;   // 固定种子，保证可重复
+
+    printf("========== 不同规模下排序算法的比较次数 ==========\n");
+    printf("%-10s %-15s %-15s %-15s\n", "规模 n", "冒泡排序", "合并排序", "快速排序");
+    printf("------------------------------------------------------\n");
+
+    for (int i = 0; i < num_sizes; i++) {
+        int n = sizes[i];
+        int* base_arr = generate_random_array(n, seed);
+
+        // 对于 n 较大时，冒泡排序可能极慢，可选择性跳过（这里为了完整性仍运行，但会提示）
+        if (n > 20000) {
+            printf("%-10d %-15s", n, "耗时过长跳过");
+        } else {
+            long long bubble_comp = test_sort(bubble_sort, base_arr, n);
+            printf("%-10d %-15lld", n, bubble_comp);
+        }
+
+        long long merge_comp = test_sort(merge_sort, base_arr, n);
+        long long quick_comp = test_sort(quick_sort, base_arr, n);
+        printf(" %-15lld %-15lld\n", merge_comp, quick_comp);
+
+        free(base_arr);
+    }
+
+    printf("\n说明：冒泡排序时间复杂度 O(n²)，合并排序和快速排序 O(n log n)\n");
+    printf("数据使用固定随机种子 %d，可重复实验\n", seed);
+    return 0;
+}

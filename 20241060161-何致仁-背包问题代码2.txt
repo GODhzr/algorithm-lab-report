@@ -1,0 +1,168 @@
+// knapsack_table.c
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <sys/time.h>
+
+long long current_time_ms() {
+    struct timeval tv;
+    gettimeofday(&tv, NULL);
+    return (long long)tv.tv_sec * 1000 + tv.tv_usec / 1000;
+}
+
+typedef struct {
+    int id;
+    int weight;
+    int value;
+    double ratio;
+} Item;
+
+Item* generate_items(int n, unsigned int seed) {
+    Item* items = (Item*)malloc(n * sizeof(Item));
+    srand(seed);
+    for (int i = 0; i < n; i++) {
+        items[i].id = i + 1;
+        items[i].weight = (rand() % 100) + 1;
+        items[i].value = (rand() % 901) + 100;
+        items[i].ratio = (double)items[i].value / items[i].weight;
+    }
+    return items;
+}
+
+void free_items(Item* items) { free(items); }
+
+// 蛮力法：返回时间（ms）和最优价值，若不可行则时间=-1
+void brute_force(Item* items, int n, double C, long long* time_ms, double* max_val) {
+    *time_ms = -1;
+    *max_val = 0;
+    if (n > 20) return;
+    long long start = current_time_ms();
+    int total = 1 << n;
+    double best = 0;
+    for (int mask = 0; mask < total; mask++) {
+        double tw = 0, tv = 0;
+        for (int i = 0; i < n; i++) {
+            if (mask & (1 << i)) {
+                tw += items[i].weight;
+                tv += items[i].value;
+            }
+        }
+        if (tw <= C && tv > best) best = tv;
+    }
+    *max_val = best;
+    *time_ms = current_time_ms() - start;
+}
+
+// 动态规划
+void dynamic_programming(Item* items, int n, double C, long long* time_ms, double* max_val) {
+    *time_ms = -1;
+    *max_val = 0;
+    int cap = (int)C;
+    if ((long long)n * cap > 100000000LL) return;
+    long long start = current_time_ms();
+    double* dp = (double*)calloc(cap + 1, sizeof(double));
+    for (int i = 0; i < n; i++) {
+        int w = items[i].weight;
+        double v = items[i].value;
+        for (int c = cap; c >= w; c--) {
+            if (dp[c - w] + v > dp[c]) dp[c] = dp[c - w] + v;
+        }
+    }
+    *max_val = dp[cap];
+    free(dp);
+    *time_ms = current_time_ms() - start;
+}
+
+// 贪心法
+int cmp_ratio(const void* a, const void* b) {
+    Item* ia = (Item*)a;
+    Item* ib = (Item*)b;
+    return (ia->ratio > ib->ratio) ? -1 : (ia->ratio < ib->ratio) ? 1 : 0;
+}
+
+void greedy(Item* items, int n, double C, long long* time_ms, double* max_val) {
+    long long start = current_time_ms();
+    Item* sorted = (Item*)malloc(n * sizeof(Item));
+    memcpy(sorted, items, n * sizeof(Item));
+    qsort(sorted, n, sizeof(Item), cmp_ratio);
+    double tw = 0, tv = 0;
+    for (int i = 0; i < n; i++) {
+        if (tw + sorted[i].weight <= C) {
+            tw += sorted[i].weight;
+            tv += sorted[i].value;
+        }
+    }
+    free(sorted);
+    *max_val = tv;
+    *time_ms = current_time_ms() - start;
+}
+
+// 回溯法
+int n_bt;
+double C_bt;
+Item* items_bt;
+double best_val_bt;
+
+void backtrack(int idx, double cur_w, double cur_v) {
+    if (idx == n_bt) {
+        if (cur_v > best_val_bt) best_val_bt = cur_v;
+        return;
+    }
+    double remain = 0;
+    for (int i = idx; i < n_bt; i++) remain += items_bt[i].value;
+    if (cur_v + remain <= best_val_bt) return;
+    if (cur_w + items_bt[idx].weight <= C_bt) {
+        backtrack(idx + 1, cur_w + items_bt[idx].weight, cur_v + items_bt[idx].value);
+    }
+    backtrack(idx + 1, cur_w, cur_v);
+}
+
+void backtrack_solve(Item* items, int n, double C, long long* time_ms, double* max_val) {
+    *time_ms = -1;
+    *max_val = 0;
+    if (n > 30) return;
+    long long start = current_time_ms();
+    Item* sorted = (Item*)malloc(n * sizeof(Item));
+    memcpy(sorted, items, n * sizeof(Item));
+    qsort(sorted, n, sizeof(Item), cmp_ratio);
+    items_bt = sorted;
+    n_bt = n;
+    C_bt = C;
+    best_val_bt = 0;
+    backtrack(0, 0, 0);
+    free(sorted);
+    *max_val = best_val_bt;
+    *time_ms = current_time_ms() - start;
+}
+
+int main() {
+    system("chcp 65001");
+    int n_list[] = {1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000,
+                    20000, 40000, 80000, 160000, 320000};
+    int C_list[] = {10000, 100000, 1000000};
+    unsigned int seed = 2026;
+
+    printf("物品数量,背包容量,蛮力法时间(ms),动态规划时间(ms),贪心法时间(ms),回溯法时间(ms)\n");
+    for (int ci = 0; ci < 3; ci++) {
+        double C = C_list[ci];
+        for (int ni = 0; ni < 15; ni++) {
+            int n = n_list[ni];
+            Item* items = generate_items(n, seed);
+            long long t_bf, t_dp, t_gd, t_bt;
+            double v_bf, v_dp, v_gd, v_bt;
+            brute_force(items, n, C, &t_bf, &v_bf);
+            dynamic_programming(items, n, C, &t_dp, &v_dp);
+            greedy(items, n, C, &t_gd, &v_gd);
+            backtrack_solve(items, n, C, &t_bt, &v_bt);
+            // 输出一行CSV格式（也可改为制表符）
+            printf("%d,%.0f,%lld,%lld,%lld,%lld\n", n, C,
+                   t_bf == -1 ? -1 : t_bf,
+                   t_dp == -1 ? -1 : t_dp,
+                   t_gd,  // 贪心始终运行
+                   t_bt == -1 ? -1 : t_bt);
+            free_items(items);
+        }
+    }
+    return 0;
+}
